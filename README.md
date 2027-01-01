@@ -1,144 +1,80 @@
-# Deploying and Configuring an Azure Gateway Load Balancer for Network Virtual Appliances
+# Configuring an Azure Gateway Load Balancer for a Network Virtual Appliance
 
-Comprehensive detailing the deployment of an Azure Gateway Load Balancer (`LoadBalancer-gw`) in the East US region configured with VXLAN tunnel interfaces, frontend IP configurations, and backend Network Virtual Appliance (NVA) integration. The architecture enables transparent traffic redirection through security appliances for advanced network inspection.
+## Objective
 
----
+Configure a Gateway Load Balancer chained to a Standard Load Balancer, with a network virtual appliance in the backend pool using VXLAN tunnel interfaces.
 
-## 1. Architecture & Provisioned Resources
+## Resources Created
 
-### Core Infrastructure Topology
+- Gateway Load Balancer `LoadBalancer-gw`, Gateway SKU, in East US, frontend `FrontEnd` at `10.1.0.4`
+- Standard Load Balancer `LoadBalancer` in East US
+- Public IP address `loadbalancerip`, static Standard IPv4 `135.234.222.252`
+- Virtual network `vnet` with address space `10.1.0.0/16`
+- Subnet `myBackendSubnet` with address prefix `10.1.0.0/24`
+- Subnet `AzureBastionSubnet` with address prefix `10.1.1.0/26`
+- Network virtual appliance `NVA`, Standard B2s, Windows Server 2019, private IP `10.1.0.5`
+- Network security group `NSG` with allow-all inbound and outbound rules
+- Network interface `nva602` for the NVA
 
-| Resource Type | Resource Name | Specification / Tier | Region / Location |
-| :--- | :--- | :--- | :--- |
-| **Gateway Load Balancer** | `LoadBalancer-gw` | Gateway SKU, Regional | East US |
-| **Standard Load Balancer** | `LoadBalancer` | Standard SKU, Regional | East US |
-| **Frontend Public IP** | `loadbalancerip` | Static Standard IPv4 (`135.234.222.252`) | East US |
-| **Virtual Network** | `vnet` | Address Space: `10.1.0.0/16` | East US |
-| **Backend Subnet** | `myBackendSubnet` | Address Prefix: `10.1.0.0/24` | East US |
-| **Bastion Subnet** | `AzureBastionSubnet` | Address Prefix: `10.1.1.0/26` | East US |
-| **Network Virtual Appliance** | `NVA` | Standard B2s, Windows Server 2019 Datacenter | East US |
-| **Network Security Group** | `NSG` | Allow-all inbound/outbound security rules | East US |
+## Implementation
 
----
+### 1. Review the virtual network
 
-### Provisioned Environment Validation
+Reviewed `vnet` and its backend and Bastion subnets hosting the appliance and load balancer infrastructure.
 
-![Resource Group Inventory](images/resources.png)
+![Virtual network](images/01-virtual-network.png)
 
-*Resource group overview confirming the successful provisioning of the Gateway Load Balancer, Standard Load Balancer, virtual network, Bastion host, and NVA compute instance.*
+### 2. Review the network security group
 
----
+Inspected `NSG` and its inbound and outbound allow rules for traffic through the backend subnet.
 
-## 2. Step-by-Step Implementation
+![Network security group](images/02-network-security-group.png)
 
-### Step 1: Inspect Virtual Network Configuration
+### 3. Configure the Gateway Load Balancer
 
-Reviewed the core virtual network (`vnet`) layout and backend subnet configurations designed to host the Network Virtual Appliance and load balancer infrastructure.
+Inspected `LoadBalancer-gw`, its Gateway SKU, backend pool, VXLAN tunnel interfaces, and TCP health probe on port 80.
 
-* **Virtual Network:** `vnet`
-* **Address Space:** `10.1.0.0/16`
-* **Subnets Configured:** `myBackendSubnet` (`10.1.0.0/24`) and `AzureBastionSubnet` (`10.1.1.0/24`)
+![Gateway Load Balancer](images/03-gateway-load-balancer.png)
 
-![Virtual Network Overview](images/vnet.png)
+### 4. Configure the backend pool
 
-*Reviewing essentials and parameters for virtual network vnet.*
+Configured `BackendPool` with internal port 10800 and external port 10801, and associated the NVA IP configuration `ipconfig1` at `10.1.0.5`.
 
----
+![Backend pool NVA](images/04-backend-pool-nva.png)
 
-### Step 2: Configure Network Security Group Rules
+### 5. Review the network virtual appliance
 
-Inspected the network security group (`NSG`) protecting the backend subnets and NVA instances, verifying custom allow rules for traffic flow.
+Inspected the `NVA` virtual machine, its size, operating system, and networking properties.
 
-* **NSG Name:** `NSG`
-* **Inbound Rules:** `NSGRule-AllowAll-All` (Priority 100, Allow All)
-* **Outbound Rules:** `NSGRule-AllowAll-TCP-Out` (Priority 100, Allow All)
+![NVA virtual machine](images/05-nva-virtual-machine.png)
 
-![Network Security Group Overview](images/nsg.png)
+### 6. Configure the frontend IP
 
-*Inspecting inbound and outbound security rules configured on the NSG.*
+Inspected frontend configuration `myFrontEndip` with public IP `135.234.222.252`, chained to the Gateway Load Balancer frontend.
 
----
+![Frontend IP configuration](images/06-frontend-ip-configuration.png)
 
-### Step 3: Deploy and Configure Gateway Load Balancer
+### 7. Review the Standard Load Balancer
 
-Inspected the deployed Gateway Load Balancer (`LoadBalancer-gw`) configuration, verifying its Gateway SKU, backend pool tunnel interfaces, and health probe settings.
+Inspected the companion Standard Load Balancer `LoadBalancer` and its frontend IP binding.
 
-* **Load Balancer Name:** `LoadBalancer-gw`
-* **SKU / Tier:** Gateway SKU / Regional
-* **Frontend IP Configuration:** `FrontEnd` (`10.1.0.4`)
-* **Backend Pool:** `BackendPool` configured with VXLAN tunnel interfaces (Internal Port: 10800, External Port: 10801)
-* **Health Probe:** `HealthProbe` (TCP Port 80)
+![Standard Load Balancer](images/07-standard-load-balancer.png)
 
-![Gateway Load Balancer Overview](images/lb-gw.png)
+### 8. Verify the NIC binding
 
-*Reviewing Gateway Load Balancer essentials, backend pool tunnel mappings, and health probes.*
+Verified that network interface `nva602` references the Gateway Load Balancer frontend `LoadBalancer-gw/FrontEnd` in `myBackendSubnet`.
 
----
+![NIC IP configurations](images/08-nic-ip-configurations.png)
 
-### Step 4: Configure Backend Pool and NVA Association
+## Validation
 
-Managed the backend pool associations to integrate the Network Virtual Appliance (`NVA`) instance into the Gateway Load Balancer's data path.
+Reviewed the resource group to confirm the Gateway Load Balancer, Standard Load Balancer, virtual network, Bastion host, NVA, public IP addresses, network interface, and disk in East US, with the NVA bound into the Gateway Load Balancer data path.
 
-* **Target Appliance:** `NVA`
-* **IP Configuration:** `ipconfig1` (`10.1.0.5`)
-* **Tunnel Association:** Mapped to Gateway Load Balancer frontend mapping.
+![Resource group resources](images/09-resource-group-resources.png)
 
-![Backend Pool Configuration](images/add-vm.png)
+## Key Learnings
 
-*Configuring backend pool parameters, VXLAN encapsulation ports, and NVA IP configuration mapping.*
-
----
-
-### Step 5: Verify Network Virtual Appliance Properties
-
-Inspected the compute and networking properties for the NVA instance to confirm runtime allocation, primary network interface bindings, and public IP assignment.
-
-* **Virtual Machine Name:** `NVA`
-* **Private IP Address:** `10.1.0.5`
-* **Public IP Address:** `20.127.63.246` (`NVA-ip`)
-
-![Network Virtual Appliance Overview](images/nva-vm.png)
-
-*Inspecting compute sizing, operating system, and networking properties for NVA.*
-
----
-
-### Step 6: Verify Frontend IP and Gateway Association
-
-Inspected the frontend IP configuration linking the Standard Load Balancer to the Gateway Load Balancer service chain.
-
-* **Frontend Configuration Name:** `myFrontEndip`
-* **Public IP Address:** `135.234.222.252` (`loadbalancerip`)
-* **Gateway Load Balancer Association:** Linked to `LoadBalancer-gw/FrontEnd`
-
-![Frontend IP Configuration](images/fronend-ip-lb.png)
-
-*Confirming public frontend IP allocation and chaining to the Gateway Load Balancer.*
-
----
-
-### Step 7: Validate Standard Load Balancer Overview
-
-Inspected the companion Standard Load Balancer configuration to confirm regional tier settings and frontend IP bindings.
-
-* **Load Balancer Name:** `LoadBalancer`
-* **SKU / Tier:** Standard / Regional
-* **Frontend IP Configuration:** `loadbalancerip` (`135.234.222.252`)
-
-![Standard Load Balancer Overview](images/lb.png)
-
-*Reviewing Standard Load Balancer overview and public frontend IP configuration.*
-
----
-
-### Step 8: Validate NIC Gateway Load Balancer Bindings
-
-Verified that the network interface (`nva602`) of the Network Virtual Appliance correctly references the Gateway Load Balancer configuration.
-
-* **Network Interface:** `nva602`
-* **Associated Gateway Load Balancer:** `LoadBalancer-gw/FrontEnd (10.1.0.4)`
-* **Subnet Binding:** `myBackendSubnet`
-
-![NIC IP Configurations](images/vm-ip-glb.png)
-
-*Inspecting NIC IP settings confirming active binding to the Gateway Load Balancer.*
+- Gateway Load Balancer chaining to a Standard Load Balancer frontend
+- VXLAN tunnel interfaces for network virtual appliances
+- Backend pool and health probe configuration
+- NIC-level Gateway Load Balancer association
